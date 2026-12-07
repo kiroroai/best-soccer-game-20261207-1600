@@ -3,7 +3,7 @@
 // Runs twice in the sandbox and must write the same bytes both times, so it
 // copies files and writes the dossier deterministically, with no timestamps,
 // no randomness and no network.
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -23,8 +23,12 @@ function main(): void {
   if (!existsSync(shotsDir)) throw new Error('screenshots/: no such directory in this repository');
 
   // Start from a clean output directory so a second run writes the same bytes.
-  rmSync(outDir, { recursive: true, force: true });
+  // Clear only the entries inside it, never the directory itself: the grader
+  // mounts the output directory, so removing it fails.
   mkdirSync(outDir, { recursive: true });
+  for (const entry of readdirSync(outDir)) {
+    rmSync(join(outDir, entry), { recursive: true, force: true });
+  }
 
   copyTree(gameDir, join(outDir, 'game'));
   copyTree(shotsDir, join(outDir, 'screenshots'));
