@@ -1,6 +1,7 @@
 // Canvas rendering: dusk sky, floodlights, wet pitch, rain, crowd, players, ball.
 // One deliberate accent (amber floodlight) against indigo dusk and wet green.
-import { CFG, TEAMS, PALETTE } from './config.js';
+import { CFG, PALETTE } from './config.js';
+import { drawPlayers } from './players.js';
 
 const P = CFG.pitch;
 const CX = P.x + P.w / 2;
@@ -190,73 +191,6 @@ function drawGoals(ctx, world) {
     ctx.lineTo(gx + dir * CFG.goalDepth, CY + CFG.goalHalf);
     ctx.lineTo(gx, CY + CFG.goalHalf);
     ctx.stroke();
-  }
-}
-
-function drawPlayers(ctx, world) {
-  // Ball carrier's team plays slightly ahead; draw defenders first.
-  const sorted = [...world.players].sort((a, b) => a.y - b.y);
-  for (const pl of sorted) {
-    const team = TEAMS[pl.team];
-    const kit = pl.role === 'gk' ? team.keeperKit : team.kit;
-    // Wet-pitch reflection: a faint flipped smear under the player.
-    ctx.globalAlpha = 0.14;
-    ctx.fillStyle = kit;
-    ctx.beginPath();
-    ctx.ellipse(pl.x, pl.y + 16, 13, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    // Shadow.
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.beginPath();
-    ctx.ellipse(pl.x, pl.y + 11, 12, 4.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Body.
-    ctx.fillStyle = kit;
-    ctx.beginPath();
-    ctx.arc(pl.x, pl.y, CFG.playerRadius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    // Facing tick, so direction reads at a glance.
-    ctx.strokeStyle = team.trim;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(pl.x, pl.y);
-    ctx.lineTo(pl.x + pl.faceX * 15, pl.y + pl.faceY * 15);
-    ctx.stroke();
-    // Number.
-    ctx.fillStyle = pl.role === 'gk' ? '#1a1a1a' : '#ffffff';
-    ctx.font = 'bold 11px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(String(pl.number), pl.x, pl.y + 0.5);
-    // Controlled player: white ring plus name tag.
-    if (pl === world.controlled && (world.phase === 'play' || world.phase === 'kickoff')) {
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(pl.x, pl.y, CFG.playerRadius + 5, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(10,14,28,0.85)';
-      const label = pl.name;
-      ctx.font = 'bold 11px system-ui, sans-serif';
-      const w = ctx.measureText(label).width + 12;
-      ctx.beginPath();
-      ctx.roundRect(pl.x - w / 2, pl.y - 34, w, 17, 8);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(label, pl.x, pl.y - 25);
-    }
-    // Shot charge bar above the carrier while charging.
-    if (world.charging && world.ball.owner === pl) {
-      const bw = 46;
-      ctx.fillStyle = 'rgba(10,14,28,0.85)';
-      ctx.fillRect(pl.x - bw / 2, pl.y - 48, bw, 8);
-      ctx.fillStyle = world.charge > 0.66 ? '#ff5d3a' : PALETTE.floodAmber;
-      ctx.fillRect(pl.x - bw / 2 + 1, pl.y - 47, (bw - 2) * world.charge, 6);
-    }
   }
 }
 
