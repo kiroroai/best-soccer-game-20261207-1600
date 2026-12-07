@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monsoon Derby: 5-a-side street football in the Jakarta rain</title>
+<style>
+/* Hallmark stamp: theme dusk-rain (by brief) · tokens only past this block */
+:root {
+  --page-bg: #0d1120;
+  --canvas-frame: #141a2e;
+}
+html, body {
+  margin: 0;
+  padding: 0;
+  overflow-x: clip;
+  background: var(--page-bg);
+  height: 100%;
+}
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+}
+#game {
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: auto;
+  aspect-ratio: 16 / 9;
+  display: block;
+  background: var(--canvas-frame);
+}
+#game:focus-visible {
+  outline: 3px solid #ffb43a;
+  outline-offset: 2px;
+}
+</style>
+</head>
+<body>
+<canvas id="game" width="1280" height="720" tabindex="0" aria-label="Monsoon Derby soccer game. Use W A S D to move, Space to pass, hold X to shoot, Shift to sprint, Z to tackle."></canvas>
+<noscript><p style="color:#f4f1e6;font:16px system-ui,sans-serif;text-align:center">Monsoon Derby needs JavaScript to play.</p></noscript>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
