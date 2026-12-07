@@ -15,16 +15,8 @@ export function range(rng, lo, hi) {
   return lo + rng() * (hi - lo);
 }
 
-export function pick(rng, arr) {
-  return arr[Math.floor(rng() * arr.length)];
-}
-
 export function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
-}
-
-export function lerp(a, b, t) {
-  return a + (b - a) * t;
 }
 
 export function dist(ax, ay, bx, by) {

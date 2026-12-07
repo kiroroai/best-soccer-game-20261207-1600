@@ -15,9 +15,9 @@ export const CFG = {
   ballRadius: 9,
   // Movement, pixels per second.
   walkSpeed: 205,
-  sprintSpeed: 305,
+  sprintSpeed: 290,
   aiSpeed: 195,
-  gkSpeed: 235,
+  gkSpeed: 275,
   staminaDrain: 26,
   staminaRegen: 13,
   staminaTiredBelow: 22,
@@ -26,10 +26,12 @@ export const CFG = {
   trapRadius: 20,
   passSpeed: 560,
   shotMinSpeed: 480,
-  shotMaxSpeed: 880,
-  chargeTimeSec: 0.85,
-  ballFriction: 0.92,
-  puddleFriction: 0.55,
+  shotMaxSpeed: 820,
+  chargeTimeSec: 0.5,
+  // Ball drag, per second of exponential decay: a shot keeps most of its
+  // pace to the goal, a pass still arrives catchable, puddles kill pace.
+  ballDragPerSec: 0.55,
+  puddleDragPerSec: 1.7,
   ballWallBounce: 0.62,
   postRadius: 5,
 };

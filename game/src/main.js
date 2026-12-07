@@ -36,7 +36,7 @@ function humanDriver() {
     x: mv.x,
     y: mv.y,
     sprint: input.sprinting(),
-    pass: input.passPressed,
+    pass: input.passPressed || input.clicked,
     shootHold: input.keys.has('KeyX'),
     shootRelease: input.shootReleased,
     tackle: input.tacklePressed,
@@ -72,7 +72,7 @@ function frame(t) {
   // Title and full-time advance on Space or click; pause toggles in play.
   if (!shotScene) {
     if (input.anyPressed) audio.unlock();
-    if (input.pausePressed && (world.phase === 'play' || world.phase === 'kickoff')) {
+    if (input.pausePressed && ['play', 'kickoff', 'goal', 'halftime'].includes(world.phase)) {
       world.paused = !world.paused;
     }
     if (world.phase === 'title' && (input.passPressed || input.clicked)) {
@@ -91,9 +91,11 @@ function frame(t) {
     guard++;
     const driver = shotScene ? autopilot(world) : humanDriver();
     // Kick thump when a pass or shot leaves a foot: ball just became loose.
+    // Capture the charge first: stepWorld resets it on release.
     const hadOwner = world.ball.owner;
+    const chargeBefore = world.charge;
     stepWorld(world, driver, step);
-    if (hadOwner && !world.ball.owner) audio.kick(world.charge || 0.4);
+    if (hadOwner && !world.ball.owner) audio.kick(chargeBefore || 0.4);
     input.consumeEdges();
     phaseWhistle();
     if (shotScene && shotPlan && !shotReadyFlag && shotReady(world, shotScene, shotPlan)) {

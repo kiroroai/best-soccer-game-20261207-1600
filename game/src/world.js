@@ -15,8 +15,8 @@ function formationSpot(team, role, idx, dir) {
     out: [
       [0.30, 0.28],
       [0.30, 0.72],
-      [0.58, 0.30],
-      [0.58, 0.70],
+      [0.50, 0.38],
+      [0.50, 0.62],
     ],
   };
   const s = role === 'gk' ? spots.gk : spots.out[idx];
@@ -36,7 +36,7 @@ export function createWorld(seed) {
     clock: CFG.halfLengthSec,
     score: [0, 0],
     players: [],
-    ball: { x: CX, y: CY, z: 0, vx: 0, vy: 0, vz: 0, owner: null, noTrap: null, noTrapT: 0, trail: [] },
+    ball: { x: CX, y: CY, z: 0, vx: 0, vy: 0, vz: 0, owner: null, passTarget: null, shooter: null, noTrap: null, noTrapT: 0, trail: [] },
     controlled: null,
     charge: 0,
     charging: false,
@@ -67,7 +67,7 @@ export function createWorld(seed) {
         number: i + 1,
         x: 0, y: 0, vx: 0, vy: 0,
         faceX: team === 0 ? 1 : -1, faceY: 0,
-        stamina: 100, tackleCd: 0, kickCd: 0,
+        stamina: 100, tackleCd: 0, kickCd: 0, gkHoldT: 0, settleT: 0, possT: 0, shootT: 0, planY: 0, reactT: 0, diving: false,
         home: { x: 0, y: 0 },
       });
     }
@@ -120,8 +120,13 @@ function resetPositions(world, kickoffTeam) {
   b.trail.length = 0;
   const kicker = world.players.find((p) => p.team === kickoffTeam && p.role === 'out' && p.idx === 1);
   b.owner = kicker || null;
+  b.passTarget = null;
+  b.shooter = null;
   b.noTrap = null;
   b.noTrapT = 0;
+  // The kickoff is a pass, not a dribble: the taker plays it to a mate,
+  // so no match opens with a free run at goal.
+  world.kickoffPasser = kicker || null;
   world.controlled = world.players.find((p) => p.team === 0 && p.role === 'out' && p.idx === 1) || null;
   world.charge = 0;
   world.charging = false;
@@ -205,6 +210,8 @@ export function doPass(world, passer, aim) {
   b.vy = (dy / d) * speed;
   b.vz = 0;
   b.owner = null;
+  b.passTarget = target;
+  b.shooter = null;
   b.noTrap = passer;
   b.noTrapT = 0.3;
   passer.kickCd = 0.25;
@@ -215,15 +222,21 @@ export function doShoot(world, shooter, charge) {
   const b = world.ball;
   const dir = attackDir(world, shooter.team);
   const gx = oppGoalX(world, shooter.team);
-  const aimY = CY + clamp((shooter.y - CY) * 0.25, -52, 52);
+  // Aim at the far corner: a placed shot tests the keeper's reach instead
+  // of rolling at the spot he already guards, with a spread that grows
+  // with power, so a full-power blast can miss the corner.
+  const corner = shooter.y >= CY ? -1 : 1;
+  const aimY = CY + corner * (52 + world.rng() * 14) + (world.rng() - 0.5) * (10 + charge * 26);
   const dx = gx - b.x;
   const dy = aimY - b.y;
   const d = Math.hypot(dx, dy) || 1;
   const speed = CFG.shotMinSpeed + (CFG.shotMaxSpeed - CFG.shotMinSpeed) * charge;
   b.vx = (dx / d) * speed;
   b.vy = (dy / d) * speed;
-  b.vz = 70 + charge * 300;
+  b.vz = 50 + charge * 220;
   b.owner = null;
+  b.passTarget = null;
+  b.shooter = shooter;
   b.noTrap = shooter;
   b.noTrapT = 0.25;
   shooter.kickCd = 0.3;
@@ -232,9 +245,9 @@ export function doShoot(world, shooter, charge) {
   return true;
 }
 
-function doTackle(world, tackler) {
+function doTackle(world, tackler, cooldownSec) {
   if (tackler.tackleCd > 0) return;
-  tackler.tackleCd = CFG.tackleCooldownSec;
+  tackler.tackleCd = cooldownSec === undefined ? CFG.tackleCooldownSec : cooldownSec;
   const b = world.ball;
   if (b.owner && b.owner.team !== tackler.team) {
     if (dist(tackler.x, tackler.y, b.owner.x, b.owner.y) < CFG.tackleRange + 14) {
@@ -299,25 +312,40 @@ function aiDrive(world, pl) {
 
   if (pl.role === 'gk') {
     if (hasBall) {
-      // Clear upfield after a short hold.
-      pl.kickCd -= DT;
-      if (pl.kickCd <= -0.5) {
+      // Hold briefly, then clear upfield with a real pass.
+      pl.gkHoldT -= DT;
+      if (pl.gkHoldT <= 0) {
         doPass(world, pl, null);
-        pl.kickCd = 0.3;
+        pl.gkHoldT = 0.5;
       }
       return { x: 0, y: 0, sprint: false, pass: false, shoot: false, charge: 0 };
     }
     const gx = ownGoalX(world, pl.team);
     const gx2 = dir > 0 ? P.x + 26 : P.x + P.w - 26;
-    let ty = CY + clamp((b.y - CY) * 0.55, -58, 58);
+    // Guard near the middle of the mouth, not glued to the ball's line:
+    // a keeper who tracks every dribble leaves no corner open.
+    let ty = CY + clamp((b.y - CY) * 0.45, -36, 36);
     let tx = gx2;
-    // Dive: a fast ball heading at our goal gets a burst to the intercept point.
+    // Dive: a fast ball heading at our goal gets a burst to the intercept
+    // point, but only after a short reaction beat, so a well-placed corner
+    // shot can beat the keeper instead of every shot being read perfectly.
     const ballSpeed = Math.hypot(b.vx, b.vy);
     const headingAtGoal = dir > 0 ? b.vx < -200 : b.vx > 200;
-    if (!b.owner && ballSpeed > 300 && headingAtGoal && Math.abs(b.x - gx) < 320) {
+    const threat = !b.owner && ballSpeed > 300 && headingAtGoal && Math.abs(b.x - gx) < 420;
+    if (threat && !pl.diving) {
+      pl.diving = true;
+      pl.reactT = 0.08;
+    }
+    if (!threat) pl.diving = false;
+    if (threat && pl.reactT <= 0) {
       const t = Math.abs((gx - b.x) / (b.vx || 1));
-      ty = clamp(b.y + b.vy * t, CY - CFG.goalHalf, CY + CFG.goalHalf);
-      tx = gx2 + (dir > 0 ? 10 : -10);
+      // The dive reads the crossing point with a keeper's error, so a
+      // well-placed corner shot can beat him instead of every shot being
+      // read perfectly.
+      ty = clamp(b.y + b.vy * t + (world.rng() - 0.5) * 56, CY - CFG.goalHalf, CY + CFG.goalHalf);
+      // Dive onto the goal line itself, not a step in front of it: the ball
+      // crosses the line, so the save has to happen there.
+      tx = dir > 0 ? P.x + 10 : P.x + P.w - 10;
       sprint = true;
     }
     const mv = seek(tx, ty, CFG.gkSpeed);
@@ -327,22 +355,62 @@ function aiDrive(world, pl) {
   if (hasBall) {
     const gd = dist(pl.x, pl.y, oppGoal, CY);
     const press = nearestOpponent(world, pl.x, pl.y, pl.team);
-    if (gd < 250 && Math.abs(pl.y - CY) < 170) {
+    // Kickoff pass: the taker plays it to a mate instead of dribbling.
+    if (world.kickoffPasser === pl && pl.settleT <= 0) {
+      wantPass = true;
+    } else if (gd < 140 && Math.abs(pl.y - CY) < 180 && pl.settleT <= 0.2) {
       wantShoot = true;
-      shootCharge = clamp(0.45 + (250 - gd) / 400, 0.45, 0.95);
-    } else if (press.d < 55) {
+      shootCharge = clamp(0.6 + (140 - gd) / 300, 0.6, 0.95);
+    } else if (press.d < 55 && pl.settleT <= 0 && pl.possT > 2.0) {
+      // Pressure right on the carrier: move the ball on instead of
+      // dribbling into the tackle. A defender a step away is not enough
+      // to force the pass, so carriers still drive into the box.
       wantPass = true;
     }
-    // Dribble toward goal, steering away from the nearest opponent.
+    // Dribble toward goal on this possession's lane, steering away from the
+    // nearest opponent.
     let tx = oppGoal;
-    let ty = CY + clamp((pl.y - CY) * 0.4, -140, 140);
+    let ty = CY + (pl.planY || 0) * 0.55 + clamp((pl.y - CY) * 0.2, -60, 60);
     if (press.pl) {
+      // Dodge the presser sideways, not backwards: a carrier who turns
+      // away from a defender standing between it and the goal would
+      // dribble back to its own half forever. Keep driving forward and
+      // sidestep around the challenge.
       const away = Math.atan2(pl.y - press.pl.y, pl.x - press.pl.x);
-      tx = pl.x + Math.cos(away) * 60 + dir * 90;
+      tx = pl.x + dir * 120 + Math.cos(away) * 40;
       ty = pl.y + Math.sin(away) * 60;
     }
     const mv = seek(tx, ty, CFG.aiSpeed);
-    return { x: mv.x, y: mv.y, sprint: press.d < 70, pass: wantPass, shoot: wantShoot, charge: shootCharge };
+    return { x: mv.x, y: mv.y, sprint: press.d < 50, pass: wantPass, shoot: wantShoot, charge: shootCharge };
+  }
+
+  // Loose ball: the intended receiver runs to the intercept point, a slow
+  // ball is chased by the nearest outfielder of each team, and a fast ball
+  // in flight is left to its receiver, so a pass is not instantly swarmed.
+  if (!b.owner) {
+    const ballSpeed = Math.hypot(b.vx, b.vy);
+    if (b.passTarget === pl) {
+      const t = Math.min(0.6, dist(pl.x, pl.y, b.x, b.y) / Math.max(200, ballSpeed));
+      const tx = b.x + b.vx * t;
+      const ty = b.y + b.vy * t;
+      const mv = seek(tx, ty, CFG.aiSpeed);
+      return { x: mv.x, y: mv.y, sprint: dist(pl.x, pl.y, b.x, b.y) > 60, pass: false, shoot: false, charge: 0 };
+    }
+    if (ballSpeed < 300) {
+      const mates = world.players.filter((q) => q.team === pl.team && q.role === 'out');
+      mates.sort((a, c) => dist(a.x, a.y, b.x, b.y) - dist(c.x, c.y, b.x, b.y));
+      if (mates[0] === pl) {
+        const tx = b.x + b.vx * 0.15;
+        const ty = b.y + b.vy * 0.15;
+        const mv = seek(tx, ty, CFG.aiSpeed);
+        return { x: mv.x, y: mv.y, sprint: dist(pl.x, pl.y, b.x, b.y) > 80, pass: false, shoot: false, charge: 0 };
+      }
+    }
+    const spot = formationSpot(pl.team, 'out', pl.idx - 1, dir);
+    const tx = clamp(spot.x + (b.x - CX) * 0.2, P.x + 40, P.x + P.w - 40);
+    const ty = clamp(spot.y + (b.y - CY) * 0.3, P.y + 30, P.y + P.h - 30);
+    const mv = seek(tx, ty, CFG.aiSpeed);
+    return { x: mv.x, y: mv.y, sprint: false, pass: false, shoot: false, charge: 0 };
   }
 
   if (teamHasBall) {
@@ -355,6 +423,8 @@ function aiDrive(world, pl) {
   }
 
   // Defending: nearest outfielder presses the carrier, the rest go goalside.
+  // The presser tackles when it gets tight, so the carrier can actually be
+  // dispossessed instead of dribbling untouched to goal.
   const carrier = b.owner;
   const pressers = world.players.filter((q) => q.team === pl.team && q.role === 'out');
   pressers.sort((a, c) => dist(a.x, a.y, b.x, b.y) - dist(c.x, c.y, b.x, b.y));
@@ -363,7 +433,8 @@ function aiDrive(world, pl) {
     const tx = carrier.x + carrier.vx * t;
     const ty = carrier.y + carrier.vy * t;
     const mv = seek(tx, ty, CFG.aiSpeed);
-    return { x: mv.x, y: mv.y, sprint: dist(pl.x, pl.y, b.x, b.y) > 90, pass: false, shoot: false, charge: 0 };
+    const inTackleRange = dist(pl.x, pl.y, carrier.x, carrier.y) < CFG.tackleRange;
+    return { x: mv.x, y: mv.y, sprint: dist(pl.x, pl.y, b.x, b.y) > 90, pass: false, shoot: false, charge: 0, tackle: inTackleRange && pl.tackleCd <= 0 };
   }
   const spot = formationSpot(pl.team, 'out', pl.idx - 1, dir);
   const gx = ownGoalX(world, pl.team);
@@ -384,12 +455,18 @@ function movePlayer(world, pl, drive, dt) {
   let speed = pl.role === 'gk' ? CFG.gkSpeed : CFG.aiSpeed;
   if (pl === world.controlled) speed = CFG.walkSpeed;
   if (drive.sprint && pl.stamina > 0 && !tired) {
-    speed = pl === world.controlled ? CFG.sprintSpeed : speed * 1.35;
+    // The pressing defender closes on the carrier, but not so fast that no
+    // dribble ever reaches the box: the press arrives, it does not teleport.
+    speed = pl === world.controlled ? CFG.sprintSpeed : speed * 1.25;
     pl.stamina = Math.max(0, pl.stamina - CFG.staminaDrain * dt);
   } else {
     pl.stamina = Math.min(100, pl.stamina + CFG.staminaRegen * dt);
   }
   if (tired) speed *= 0.85;
+  // Dribbling slows a player down: the ball at their feet costs pace, so
+  // a sprinting presser actually closes on the carrier instead of the
+  // carrier outrunning every defender to the box.
+  if (world.ball.owner === pl) speed *= 0.95;
   const mx = drive.x || 0;
   const my = drive.y || 0;
   const mag = Math.hypot(mx, my);
@@ -406,6 +483,8 @@ function movePlayer(world, pl, drive, dt) {
   pl.y = clamp(pl.y + pl.vy * dt, P.y - 6, P.y + P.h + 6);
   pl.tackleCd = Math.max(0, pl.tackleCd - dt);
   pl.kickCd = Math.max(0, pl.kickCd - dt);
+  pl.reactT = Math.max(0, (pl.reactT || 0) - dt);
+  pl.settleT = Math.max(0, (pl.settleT || 0) - dt);
 }
 
 function stepBall(world, dt) {
@@ -424,8 +503,8 @@ function stepBall(world, dt) {
   b.noTrapT = Math.max(0, b.noTrapT - dt);
   if (b.noTrapT <= 0) b.noTrap = null;
   const inPuddle = ballInPuddle(world);
-  const fr = inPuddle ? CFG.puddleFriction : CFG.ballFriction;
-  const decay = Math.pow(fr, dt * 60);
+  const drag = inPuddle ? CFG.puddleDragPerSec : CFG.ballDragPerSec;
+  const decay = Math.exp(-drag * dt);
   b.vx *= decay;
   b.vy *= decay;
   b.x += b.vx * dt;
@@ -468,14 +547,20 @@ function stepBall(world, dt) {
       }
     }
   }
-  // Goal detection: inside the mouth, low enough, past the line.
-  if (b.z < 42) {
+  // Goal detection: inside the mouth, below the crossbar, past the line.
+  // Which team scores depends on the half: sides swap at half-time, so the
+  // team attacking the left goal is away in half 1 and home in half 2. The
+  // scorer is the shooter, not the last touch: a shot from distance takes
+  // longer to arrive than the brief no-trap window lasts.
+  if (b.z < 55) {
     if (b.x < P.x - 4 && Math.abs(b.y - CY) < CFG.goalHalf - 2) {
-      registerGoal(world, 1, b.noTrap && b.noTrap.team === 1 ? b.noTrap : null);
+      const scoring = world.half === 1 ? 1 : 0;
+      registerGoal(world, scoring, b.shooter && b.shooter.team === scoring ? b.shooter : null);
       return;
     }
     if (b.x > P.x + P.w + 4 && Math.abs(b.y - CY) < CFG.goalHalf - 2) {
-      registerGoal(world, 0, b.noTrap && b.noTrap.team === 0 ? b.noTrap : null);
+      const scoring = world.half === 1 ? 0 : 1;
+      registerGoal(world, scoring, b.shooter && b.shooter.team === scoring ? b.shooter : null);
       return;
     }
   }
@@ -505,25 +590,39 @@ function stepBall(world, dt) {
     b.x = P.x + P.w + CFG.goalDepth;
     b.vx = -Math.abs(b.vx) * CFG.ballWallBounce;
   }
-  // Trapping: a nearby player collects a slow, low ball.
-  if (b.z < 16 && speed < 520) {
+  // Trapping: a nearby player collects a slow, low ball. A goalkeeper
+  // reaches further, jumps for lofted balls up to the crossbar, and can
+  // parry a faster ball into a catch.
+  if (b.z < 45) {
     let best = null;
     let bd = Infinity;
     for (const pl of world.players) {
       if (pl === b.noTrap) continue;
+      const reach = pl.role === 'gk' ? CFG.trapRadius + 14 : CFG.trapRadius + 6;
+      const maxSpeed = pl.role === 'gk' ? 680 : 520;
+      const maxZ = pl.role === 'gk' ? 45 : 16;
+      if (speed > maxSpeed || b.z > maxZ) continue;
       const d = dist(pl.x, pl.y, b.x, b.y);
-      if (d < CFG.trapRadius + 6 && d < bd) {
+      if (d < reach && d < bd) {
         bd = d;
         best = pl;
       }
     }
     if (best) {
       b.owner = best;
+      b.passTarget = null;
+      b.shooter = null;
       b.vx = 0;
       b.vy = 0;
       b.vz = 0;
       b.trail.length = 0;
-      if (best.role === 'gk') best.kickCd = -0.1;
+      // A receiver settles the ball before deciding: no instant pass-back
+      // the moment pressure arrives, or play turns into ping-pong.
+      best.settleT = 0.5;
+      // Each possession picks its own attacking lane, so kickoffs and
+      // recoveries never replay the same run twice.
+      best.planY = range(world.rng, -130, 130);
+      if (best.role === 'gk') best.gkHoldT = 0.5;
       if (best.team === 0 && best.role === 'out') world.controlled = best;
     }
   }
@@ -561,6 +660,7 @@ export function stepWorld(world, driver, dt) {
     for (const pl of world.players) {
       const d = aiDrive(world, pl);
       movePlayer(world, pl, d, dt);
+      if (d.tackle) doTackle(world, pl, 2.2);
       if (d.pass && world.ball.owner === pl) doPass(world, pl, null);
       if (d.shoot && world.ball.owner === pl) doShoot(world, pl, d.charge);
     }
@@ -648,11 +748,19 @@ export function stepWorld(world, driver, dt) {
   if (ctrl && driver.tackle) doTackle(world, ctrl);
 
   for (const pl of world.players) {
+    // Time on the ball: a carrier gets a second to dribble before pressure
+    // forces a pass, so the match is not a midfield passing drill.
+    pl.possT = world.ball.owner === pl ? pl.possT + dt : 0;
+    // The kickoff-pass rule only binds the taker while it still has the ball.
+    if (world.ball.owner !== world.kickoffPasser) world.kickoffPasser = null;
     if (pl === ctrl) {
       movePlayer(world, pl, { x: driver.x, y: driver.y, sprint: driver.sprint }, dt);
     } else {
       const d = aiDrive(world, pl);
       movePlayer(world, pl, d, dt);
+      // AI tackles are tighter and slower to repeat than the human's, so
+      // the press is a real threat without turning every duel into a steal.
+      if (d.tackle) doTackle(world, pl, 2.2);
       if (d.pass && world.ball.owner === pl) doPass(world, pl, null);
       if (d.shoot && world.ball.owner === pl) doShoot(world, pl, d.charge);
     }

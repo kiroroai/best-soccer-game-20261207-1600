@@ -10,13 +10,16 @@ const CY = P.y + P.h / 2;
 export function setupScene(world, scene) {
   if (scene === 'play') {
     startMatch(world);
-    return { readyAt: world.time + 10, needPass: true, passFired: false };
+    // Early deadline: the cover is the kickoff pass in flight or the first
+    // midfield exchange, before the first goal stops play for a celebration.
+    return { readyAt: world.time + 3, needPass: true, passFired: false, extensions: 0 };
   }
   if (scene === 'goal') {
     startMatch(world);
     // Stage the moment just after a goal: ball in the net, banner up,
     // crowd jumping. All fields are the live match state.
     world.score = [1, 0];
+    world.clock = 55;
     const scorer = world.players.find((p) => p.team === 0 && p.name === 'Raka');
     world.ball.owner = null;
     world.ball.x = P.x + P.w + 12;
@@ -41,8 +44,12 @@ export function setupScene(world, scene) {
     return { readyAt: world.time + 0.6, needPass: false };
   }
   // 'start' (and anything unknown): title over the live attract match.
+  // Reset the score so the title always opens on a fresh 0-0, and take
+  // the shot before the attract match scores its first goal.
+  world.score = [0, 0];
+  world.clock = 90;
   world.phase = 'title';
-  return { readyAt: world.time + 3.5, needPass: false };
+  return { readyAt: world.time + 2.0, needPass: false };
 }
 
 // Ready when the scene has settled into its readable moment.
@@ -50,16 +57,34 @@ export function shotReady(world, scene, plan) {
   if (scene === 'play') {
     const b = world.ball;
     const speed = Math.hypot(b.vx, b.vy);
-    const midPass = !b.owner && speed > 320;
-    if (midPass && world.time > 4) return true;
-    // Guarantee the cover shows a travelling ball: shortly before the
-    // deadline, the carrier plays a real pass through the match rules.
-    if (!plan.passFired && world.time >= plan.readyAt - 0.6 && b.owner) {
+    const inBand = Math.abs(b.x - 640) < 350;
+    const ownerSpeed = b.owner ? Math.hypot(b.owner.vx, b.owner.vy) : 0;
+    // The cover wants a flowing midfield moment: a travelling pass or a
+    // carrier driving through the middle, never a ball parked at a goalmouth.
+    const goodFrame = inBand && ((!b.owner && speed > 250) || (b.owner && ownerSpeed > 120));
+    if (goodFrame && world.time > 2) return true;
+    // Guarantee the cover shows a travelling ball: when the carrier is in
+    // the middle, it plays a real pass through the match rules.
+    if (!plan.passFired && world.time >= plan.readyAt - 0.6 && b.owner && inBand) {
       plan.passFired = true;
       doPass(world, b.owner, null);
       return false;
     }
-    return world.time >= plan.readyAt;
+    if (world.time >= plan.readyAt) {
+      // Not a midfield moment yet: play another real pass and wait a
+      // little longer for the ball to travel through the middle, up to 6 times.
+      // Never settle for a goal celebration or a kickoff: the cover is live play.
+      if (world.phase !== 'play' || !goodFrame) {
+        if (plan.extensions < 6) {
+          if (b.owner && inBand) doPass(world, b.owner, null);
+          plan.readyAt += 1.2;
+          plan.extensions++;
+          return false;
+        }
+      }
+      return true;
+    }
+    return false;
   }
   return world.time >= plan.readyAt;
 }
@@ -78,12 +103,27 @@ export function makeAutopilotDriver() {
     out.x = d.x;
     out.y = d.y;
     out.sprint = d.sprint;
+    // The controlled player defends too: tackle when it is the presser on
+    // the carrier, or the other side strolls to goal untouched.
+    if (b.owner && b.owner.team !== ctrl.team) {
+      const dd = Math.hypot(b.owner.x - ctrl.x, b.owner.y - ctrl.y);
+      if (dd < 30) out.tackle = true;
+    }
     if (b.owner === ctrl) {
       if (d.shoot) {
         if (!wasShooting) chargeT = 0;
         wasShooting = true;
         chargeT += 1 / 60;
-        if (chargeT >= 0.5) {
+        // Half-second charge for a real strike, but a defender right on
+        // the carrier will tackle the wind-up away: under tight pressure
+        // the autopilot shoots sooner, but never with a tap, a weak shot
+        // is a gift to the keeper.
+        let nearest = Infinity;
+        for (const q of world.players) {
+          if (q.team !== ctrl.team) nearest = Math.min(nearest, Math.hypot(q.x - ctrl.x, q.y - ctrl.y));
+        }
+        const need = nearest < 45 ? 0.3 : 0.5;
+        if (chargeT >= need) {
           out.shootRelease = true;
           wasShooting = false;
           chargeT = 0;

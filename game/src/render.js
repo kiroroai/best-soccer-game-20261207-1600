@@ -1,7 +1,6 @@
 // Canvas rendering: dusk sky, floodlights, wet pitch, rain, crowd, players, ball.
 // One deliberate accent (amber floodlight) against indigo dusk and wet green.
 import { CFG, TEAMS, PALETTE } from './config.js';
-import { attackDir } from './world.js';
 
 const P = CFG.pitch;
 const CX = P.x + P.w / 2;
@@ -308,9 +307,4 @@ function drawRain(ctx, world) {
     ctx.lineTo(drop.x - drop.len * 0.18, drop.y + drop.len);
   }
   ctx.stroke();
-}
-
-// Attack direction for a team, exported for screens that need it.
-export function teamAttackDir(world, team) {
-  return attackDir(world, team);
 }

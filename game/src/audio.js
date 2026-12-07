@@ -68,10 +68,6 @@ export function createAudio() {
     blip(150 + power * 60, 0.12, 'sine', 0.5, 55);
   };
 
-  audio.pass = function pass() {
-    blip(220, 0.07, 'triangle', 0.25, 140);
-  };
-
   // Referee whistle: two-tone square, short blast or long blast.
   audio.whistle = function whistle(long) {
     if (!audio.ctx || !audio.enabled) return;

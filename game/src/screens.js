@@ -18,7 +18,7 @@ function halfLabel(world) {
 
 export function drawHUD(ctx, world) {
   // Scoreboard, top centre: team names, live score, clock, half.
-  const w = 460;
+  const w = 580;
   const h = 52;
   const x = (CFG.canvasW - w) / 2;
   const y = 14;
@@ -33,9 +33,9 @@ export function drawHUD(ctx, world) {
   ctx.fillStyle = PALETTE.hudText;
   ctx.font = 'bold 15px system-ui, sans-serif';
   ctx.textAlign = 'right';
-  ctx.fillText(TEAMS[0].short, x + 118, y + 18);
+  ctx.fillText('KAMPUNG UTD', x + 168, y + 18);
   ctx.textAlign = 'left';
-  ctx.fillText(TEAMS[1].short, x + w - 118, y + 18);
+  ctx.fillText('GANG MELATI', x + w - 168, y + 18);
   ctx.font = 'bold 26px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText(`${world.score[0]} - ${world.score[1]}`, x + w / 2, y + 20);
@@ -98,7 +98,7 @@ export function drawGoalBanner(ctx, world) {
   ctx.fillText(`${b.name} scores for ${team.name}`, 0, 62);
   ctx.font = 'bold 26px system-ui, sans-serif';
   ctx.fillStyle = PALETTE.bannerAmber;
-  ctx.fillText(`${TEAMS[0].short} ${world.score[0]} - ${world.score[1]} ${TEAMS[1].short}`, 0, 100);
+  ctx.fillText(`KAMPUNG UTD ${world.score[0]} - ${world.score[1]} GANG MELATI`, 0, 100);
   ctx.restore();
 }
 
@@ -132,12 +132,10 @@ export function drawTitle(ctx, world) {
   ctx.font = '18px system-ui, sans-serif';
   ctx.fillStyle = 'rgba(244,241,230,0.9)';
   ctx.fillText('Pass. Shoot. Don\'t let the rain stop you.', CFG.canvasW / 2, 356);
-  const blink = Math.sin(world.time * 4) > -0.2;
-  if (blink) {
-    ctx.font = 'bold 22px system-ui, sans-serif';
-    ctx.fillStyle = PALETTE.bannerAmber;
-    ctx.fillText('PRESS SPACE OR CLICK TO KICK OFF', CFG.canvasW / 2, 430);
-  }
+  // The kick-off prompt is always visible: staged shots caught the blink off.
+  ctx.font = 'bold 22px system-ui, sans-serif';
+  ctx.fillStyle = PALETTE.bannerAmber;
+  ctx.fillText('PRESS SPACE OR CLICK TO KICK OFF', CFG.canvasW / 2, 430);
   ctx.font = '15px system-ui, sans-serif';
   ctx.fillStyle = 'rgba(244,241,230,0.75)';
   ctx.fillText('Kampung United vs Gang Melati FC  |  WASD move, Space pass, hold X to shoot, Shift sprint, Z tackle', CFG.canvasW / 2, 500);
@@ -153,7 +151,7 @@ export function drawHalftime(ctx, world) {
   ctx.fillText('HALF TIME', CFG.canvasW / 2, 290);
   ctx.font = 'bold 34px system-ui, sans-serif';
   ctx.fillStyle = PALETTE.bannerAmber;
-  ctx.fillText(`${TEAMS[0].short} ${world.score[0]} - ${world.score[1]} ${TEAMS[1].short}`, CFG.canvasW / 2, 350);
+  ctx.fillText(`KAMPUNG UTD ${world.score[0]} - ${world.score[1]} GANG MELATI`, CFG.canvasW / 2, 350);
   ctx.font = '18px system-ui, sans-serif';
   ctx.fillStyle = PALETTE.hudText;
   ctx.fillText('Sides swap. Second half starts soon.', CFG.canvasW / 2, 400);
@@ -175,12 +173,10 @@ export function drawFulltime(ctx, world) {
   ctx.font = 'bold 24px system-ui, sans-serif';
   ctx.fillStyle = winner ? PALETTE.bannerAmber : PALETTE.hudText;
   ctx.fillText(winner ? `${winner} win the derby` : 'A draw in the rain', CFG.canvasW / 2, 392);
-  const blink = Math.sin(world.time * 4) > -0.2;
-  if (blink) {
-    ctx.font = 'bold 20px system-ui, sans-serif';
-    ctx.fillStyle = PALETTE.hudText;
-    ctx.fillText('PRESS SPACE OR CLICK TO PLAY AGAIN', CFG.canvasW / 2, 470);
-  }
+  // The restart prompt is always visible: staged shots caught the blink off.
+  ctx.font = 'bold 20px system-ui, sans-serif';
+  ctx.fillStyle = PALETTE.hudText;
+  ctx.fillText('PRESS SPACE OR CLICK TO PLAY AGAIN', CFG.canvasW / 2, 470);
 }
 
 export function drawPause(ctx) {
