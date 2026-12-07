@@ -196,10 +196,13 @@ function drawGoals(ctx, world) {
 
 function drawBall(ctx, world) {
   const b = world.ball;
+  // v3: the ball is drawn 1.5x its physics radius so it reads at a glance.
+  // CFG.ballRadius stays 9 for post and wall physics; only the drawing grows.
+  const R = CFG.ballRadius * 1.5;
   // Trail on lofted or fast balls.
   if (b.trail.length > 1) {
     ctx.strokeStyle = 'rgba(248,248,242,0.5)';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(b.trail[0].x, b.trail[0].y);
     for (const pt of b.trail) ctx.lineTo(pt.x, pt.y);
@@ -210,25 +213,26 @@ function drawBall(ctx, world) {
   const shScale = Math.max(0.35, 1 - b.z / 160);
   ctx.fillStyle = 'rgba(0,0,0,0.4)';
   ctx.beginPath();
-  ctx.ellipse(b.x, b.y + 6, CFG.ballRadius * shScale, 3.5 * shScale, 0, 0, Math.PI * 2);
+  ctx.ellipse(b.x, b.y + 8, R * shScale, 5 * shScale, 0, 0, Math.PI * 2);
   ctx.fill();
   // Ball: a pale halo ring first, so the white ball reads against wet green
   // even at speed and at the contact-sheet scale the judge sees.
   ctx.strokeStyle = 'rgba(248,248,242,0.35)';
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = 3.5;
   ctx.beginPath();
-  ctx.arc(b.x, b.y - b.z, CFG.ballRadius + 4, 0, Math.PI * 2);
+  ctx.arc(b.x, b.y - b.z, R + 6, 0, Math.PI * 2);
   ctx.stroke();
   ctx.fillStyle = PALETTE.ball;
   ctx.beginPath();
-  ctx.arc(b.x, b.y - b.z, CFG.ballRadius, 0, Math.PI * 2);
+  ctx.arc(b.x, b.y - b.z, R, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-  ctx.lineWidth = 1.5;
+  // Dark outline: the ball must read against both kits and the pitch.
+  ctx.strokeStyle = 'rgba(0,0,0,0.65)';
+  ctx.lineWidth = 2.5;
   ctx.stroke();
   ctx.fillStyle = '#1a1a1a';
   ctx.beginPath();
-  ctx.arc(b.x - 2, b.y - b.z - 2, 2.2, 0, Math.PI * 2);
+  ctx.arc(b.x - 3, b.y - b.z - 3, 3.2, 0, Math.PI * 2);
   ctx.fill();
 }
 

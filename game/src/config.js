@@ -36,9 +36,12 @@ export const CFG = {
   postRadius: 5,
 };
 
+// Kits deepened for v3: saturated pure red vs blue-shifted cyan-teal, so the
+// two teams separate instantly at contact-sheet size and neither blends
+// into the green pitch. Keeper stays signal yellow.
 export const TEAMS = [
-  { name: 'Kampung United', short: 'KPG', kit: '#e23b3b', trim: '#ffffff', keeperKit: '#f2b705' },
-  { name: 'Gang Melati FC', short: 'MLT', kit: '#14a8a0', trim: '#ffffff', keeperKit: '#f2b705' },
+  { name: 'Kampung United', short: 'KPG', kit: '#e10600', trim: '#ffffff', keeperKit: '#f2b705' },
+  { name: 'Gang Melati FC', short: 'MLT', kit: '#00a6c4', trim: '#ffffff', keeperKit: '#f2b705' },
 ];
 
 // Palette: indigo dusk sky, amber floodlight is the one accent, wet green pitch.

@@ -80,25 +80,48 @@ export function drawGoalBanner(ctx, world) {
   const t = b.t;
   const pop = t < 0.18 ? t / 0.18 : 1;
   const alpha = t > 2.1 ? Math.max(0, 1 - (t - 2.1) / 0.5) : 1;
+  // v3: a slim broadcast pill directly under the scoreboard (y 68-96), the
+  // one band above the pitch no player can ever reach. The old mid-pitch
+  // GOOOL text overlapped midfield players; this one cannot overlap anyone.
+  const team = TEAMS[b.team];
+  const cy = 82;
+  const h = 28;
+  const goalText = 'GOOOL!';
+  const scorerText = ` ${b.name} scores for ${team.name}  `;
+  const scoreText = `${world.score[0]} - ${world.score[1]}`;
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.translate(CFG.canvasW / 2, 300);
+  ctx.translate(CFG.canvasW / 2, cy);
   ctx.scale(pop, pop);
-  ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = 'bold 84px system-ui, sans-serif';
-  ctx.lineWidth = 10;
-  ctx.strokeStyle = 'rgba(10,14,28,0.9)';
-  ctx.strokeText('GOOOL!', 0, 0);
-  ctx.fillStyle = PALETTE.bannerAmber;
-  ctx.fillText('GOOOL!', 0, 0);
   ctx.font = 'bold 22px system-ui, sans-serif';
-  const team = TEAMS[b.team];
-  ctx.fillStyle = PALETTE.hudText;
-  ctx.fillText(`${b.name} scores for ${team.name}`, 0, 62);
-  ctx.font = 'bold 26px system-ui, sans-serif';
+  const wGoal = ctx.measureText(goalText).width;
+  ctx.font = '19px system-ui, sans-serif';
+  const wScorer = ctx.measureText(scorerText).width;
+  ctx.font = 'bold 22px system-ui, sans-serif';
+  const wScore = ctx.measureText(scoreText).width;
+  const pad = 22;
+  const w = wGoal + wScorer + wScore + pad * 2;
+  ctx.fillStyle = 'rgba(10,14,28,0.92)';
+  ctx.beginPath();
+  ctx.roundRect(-w / 2, -h / 2, w, h, 14);
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.bannerAmber;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  let x = -w / 2 + pad;
+  ctx.textAlign = 'left';
   ctx.fillStyle = PALETTE.bannerAmber;
-  ctx.fillText(`KAMPUNG UTD ${world.score[0]} - ${world.score[1]} GANG MELATI`, 0, 100);
+  ctx.font = 'bold 22px system-ui, sans-serif';
+  ctx.fillText(goalText, x, 1);
+  x += wGoal;
+  ctx.fillStyle = PALETTE.hudText;
+  ctx.font = '19px system-ui, sans-serif';
+  ctx.fillText(scorerText, x, 1);
+  x += wScorer;
+  ctx.fillStyle = PALETTE.bannerAmber;
+  ctx.font = 'bold 22px system-ui, sans-serif';
+  ctx.fillText(scoreText, x, 1);
   ctx.restore();
 }
 
